@@ -1,0 +1,27 @@
+# Binary
+server
+server-linux
+server.exe
+*.exe
+*~
+
+# Data
+data/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+public/dist/*
+!public/dist/.gitkeep
