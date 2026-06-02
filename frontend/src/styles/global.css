@@ -1,0 +1,68 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --app-bg: #f6f8fb;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f0f5f8;
+  --app-border: #dfe7ee;
+  --app-border-strong: #c6d4df;
+  --app-text: #1f2a37;
+  --app-text-muted: #6b7886;
+  --app-primary: #2563eb;
+  --app-primary-dark: #1d4ed8;
+  --app-accent: #0f766e;
+  --app-danger: #dc2626;
+  --app-shadow: 0 12px 32px rgba(31, 42, 55, 0.08);
+  color: var(--app-text);
+  background: var(--app-bg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  min-width: 320px;
+  background: var(--app-bg);
+  color: var(--app-text);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.el-button {
+  letter-spacing: 0;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--app-primary);
+  --el-button-border-color: var(--app-primary);
+  --el-button-hover-bg-color: var(--app-primary-dark);
+  --el-button-hover-border-color: var(--app-primary-dark);
+}
+
+.el-card {
+  --el-card-border-radius: 8px;
+  border-color: var(--app-border);
+  box-shadow: none;
+}
+
+.el-table {
+  --el-table-border-color: var(--app-border);
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-header-text-color: var(--app-text-muted);
+}

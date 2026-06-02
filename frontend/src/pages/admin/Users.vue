@@ -1,44 +1,52 @@
 <template>
   <div class="admin-users">
     <div class="page-header">
-      <h3>用户管理</h3>
-      <el-button type="primary" @click="showCreateDialog">创建用户</el-button>
+      <div>
+        <p class="section-kicker">Accounts</p>
+        <h2>用户管理</h2>
+      </div>
+      <el-button type="primary" @click="showCreateDialog">
+        <el-icon><Plus /></el-icon>
+        创建用户
+      </el-button>
     </div>
 
-    <el-table :data="users" stripe v-loading="loading">
-      <el-table-column prop="id" label="ID" width="60" />
-      <el-table-column prop="username" label="用户名" width="150" />
-      <el-table-column label="角色" width="80">
-        <template #default="{ row }">
-          <el-tag :type="roleType(row.role)" size="small">{{ roleName(row.role) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="存储用量" width="200">
-        <template #default="{ row }">
-          {{ formatSize(row.storage_used) }}
-          <template v-if="row.storage_limit > 0">
-            / {{ formatSize(row.storage_limit) }}
+    <section class="admin-panel">
+      <el-table :data="users" stripe v-loading="loading">
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="username" label="用户名" width="150" />
+        <el-table-column label="角色" width="80">
+          <template #default="{ row }">
+            <el-tag :type="roleType(row.role)" size="small">{{ roleName(row.role) }}</el-tag>
           </template>
-          <template v-else>/ 无限</template>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" width="80">
-        <template #default="{ row }">
-          <el-tag :type="row.disabled ? 'danger' : 'success'" size="small">
-            {{ row.disabled ? '已禁用' : '正常' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="创建时间" width="170">
-        <template #default="{ row }">{{ new Date(row.created_at).toLocaleString('zh-CN') }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
-        <template #default="{ row }">
-          <el-button size="small" @click="showEditDialog(row)">编辑</el-button>
-          <el-button size="small" type="danger" @click="handleDelete(row.id)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+        </el-table-column>
+        <el-table-column label="存储用量" width="200">
+          <template #default="{ row }">
+            {{ formatFileSize(row.storage_used) }}
+            <template v-if="row.storage_limit > 0">
+              / {{ formatFileSize(row.storage_limit) }}
+            </template>
+            <template v-else>/ 无限</template>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <el-tag :type="row.disabled ? 'danger' : 'success'" size="small">
+              {{ row.disabled ? '已禁用' : '正常' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="创建时间" width="170">
+          <template #default="{ row }">{{ formatDateTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="190" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" @click="showEditDialog(row)">编辑</el-button>
+            <el-button size="small" type="danger" @click="handleDelete(row.id)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
 
     <!-- Create/Edit Dialog -->
     <el-dialog v-model="dialogVisible" :title="editingUser ? '编辑用户' : '创建用户'" width="480px">
@@ -57,8 +65,8 @@
           </el-select>
         </el-form-item>
         <el-form-item label="存储限制">
-          <el-input-number v-model="form.storage_limit" :min="0" :step="1048576" placeholder="0=无限" style="width: 100%" />
-          <span style="margin-left: 8px; font-size: 12px; color: #909399;">0 = 无限，单位：字节</span>
+          <el-input-number v-model="form.storage_limit" :min="0" :step="1048576" placeholder="0=无限" class="storage-input" />
+          <span class="form-hint">0 = 无限，单位：字节</span>
         </el-form-item>
         <el-form-item label="禁用" v-if="editingUser">
           <el-switch v-model="form.disabled" />
@@ -74,8 +82,10 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getUsers, createUser, updateUser, deleteUser, type UserItem } from '@/api/admin'
+import { formatDateTime, formatFileSize } from '@/utils/format'
 
 const users = ref<UserItem[]>([])
 const loading = ref(false)
@@ -161,28 +171,46 @@ function roleName(role: number): string {
   return role === 0 ? '管理员' : role === 2 ? '访客' : '用户'
 }
 
-function formatSize(bytes: number): string {
-  if (!bytes || bytes === 0) return '0 B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
-}
 </script>
 
 <style scoped>
-.admin-users h3 {
-  margin-bottom: 0;
-}
-
 .page-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 20px;
 }
 
-.page-header h3 {
-  font-size: 20px;
-  margin: 0;
+.section-kicker {
+  color: var(--app-accent, #0f766e);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.page-header h2 {
+  margin-top: 2px;
+  color: var(--app-text, #1f2a37);
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.admin-panel {
+  padding: 18px;
+  background: #fff;
+  border: 1px solid var(--app-border, #dfe7ee);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(31, 42, 55, 0.05);
+}
+
+.storage-input {
+  width: 100%;
+}
+
+.form-hint {
+  margin-left: 8px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

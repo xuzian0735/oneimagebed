@@ -15,7 +15,7 @@
     <div class="image-info">
       <div class="image-name" :title="image.original_name">{{ image.original_name }}</div>
       <div class="image-meta">
-        <span>{{ formatSize(image.size) }}</span>
+        <span>{{ formatFileSize(image.size) }}</span>
         <span>{{ formatDate(image.created_at) }}</span>
       </div>
     </div>
@@ -23,7 +23,9 @@
 </template>
 
 <script setup lang="ts">
+import { Delete } from '@element-plus/icons-vue'
 import type { ImageItem } from '@/api/images'
+import { formatDate, formatFileSize } from '@/utils/format'
 
 defineProps<{
   image: ImageItem
@@ -34,22 +36,6 @@ defineEmits<{
   (e: 'click'): void
   (e: 'delete', id: number): void
 }>()
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-}
-
-function formatDate(dateStr: string): string {
-  const d = new Date(dateStr)
-  return d.toLocaleDateString('zh-CN')
-}
-</script>
-
-<script lang="ts">
-import { Delete } from '@element-plus/icons-vue'
-export default { components: { Delete } }
 </script>
 
 <style scoped>

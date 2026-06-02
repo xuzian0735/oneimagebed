@@ -8,7 +8,7 @@
     </el-tabs>
     <div class="link-row">
       <el-input
-        :model-value="links[activeTab]"
+        :model-value="activeValue"
         readonly
         size="large"
         class="link-input"
@@ -25,36 +25,30 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { CopyDocument } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import type { LinkFormats } from '@/api/images'
+import { copyText } from '@/utils/clipboard'
 
 const props = defineProps<{
-  links: Record<string, string>
+  links: LinkFormats
   name?: string
 }>()
 
-const activeTab = ref('url')
+type LinkTab = keyof Omit<LinkFormats, 'direct'>
+
+const activeTab = ref<LinkTab>('url')
+const activeValue = computed(() => props.links[activeTab.value] || '')
 
 async function copyLink() {
   try {
-    await navigator.clipboard.writeText(props.links[activeTab.value])
+    await copyText(activeValue.value)
     ElMessage.success('已复制到剪贴板')
   } catch {
-    // Fallback
-    const el = document.createElement('textarea')
-    el.value = props.links[activeTab.value]
-    document.body.appendChild(el)
-    el.select()
-    document.execCommand('copy')
-    document.body.removeChild(el)
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.error('复制失败，请手动复制')
   }
 }
-</script>
-
-<script lang="ts">
-import { CopyDocument } from '@element-plus/icons-vue'
-export default { components: { CopyDocument } }
 </script>
 
 <style scoped>
@@ -83,5 +77,12 @@ export default { components: { CopyDocument } }
   max-width: 100%;
   max-height: 300px;
   border-radius: 4px;
+}
+
+@media (max-width: 520px) {
+  .link-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 </style>

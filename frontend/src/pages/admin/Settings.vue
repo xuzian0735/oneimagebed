@@ -1,8 +1,13 @@
 <template>
   <div class="admin-settings">
-    <h3>系统设置</h3>
+    <div class="page-header">
+      <div>
+        <p class="section-kicker">Configuration</p>
+        <h2>系统设置</h2>
+      </div>
+      <span>{{ odStatus.configured ? 'OneDrive 已连接' : 'OneDrive 未连接' }}</span>
+    </div>
 
-    <!-- Site Settings -->
     <el-card class="section">
       <template #header>站点设置</template>
       <el-form label-width="120px">
@@ -27,11 +32,10 @@
       </el-form>
     </el-card>
 
-    <!-- OneDrive Settings -->
     <el-card class="section">
       <template #header>
         <span>OneDrive 配置</span>
-        <el-tag :type="odStatus.configured ? 'success' : 'warning'" size="small" style="margin-left: 12px;">
+        <el-tag :type="odStatus.configured ? 'success' : 'warning'" size="small" class="status-tag">
           {{ odStatus.configured ? '已连接' : '未连接' }}
         </el-tag>
       </template>
@@ -58,13 +62,13 @@
         </el-form-item>
         <el-form-item label="API 代理地址">
           <el-input v-model="odSettings.api_url" placeholder="https://api.oplist.org/onedrive/renewapi" />
-          <div style="font-size: 12px; color: #909399; margin-top: 4px;">
+          <div class="setting-hint">
             使用 OpenList 等代理服务时可填写，无需填写 Client ID/Secret
           </div>
         </el-form-item>
         <el-form-item label="API Token">
           <el-input v-model="odSettings.api_token" type="password" placeholder="代理服务的 API 认证 token" show-password />
-          <div style="font-size: 12px; color: #909399; margin-top: 4px;">
+          <div class="setting-hint">
             代理服务的认证令牌（OpenList 后台 → 设置 → token）
           </div>
         </el-form-item>
@@ -76,25 +80,10 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="saveODSettings" :loading="saving">保存 OneDrive 配置</el-button>
-          <el-button @click="getAuthURL" :loading="gettingURL" :disabled="!odSettings.client_id && !odSettings.api_url">
-            获取授权链接
-          </el-button>
-        </el-form-item>
-        <el-form-item v-if="authURL">
-          <div class="auth-url-box">
-            <p>点击下方链接授权 OneDrive 访问：</p>
-            <el-link type="primary" :href="authURL" target="_blank">{{ authURL }}</el-link>
-            <p style="margin-top: 12px;">授权完成后，将回调 URL 中的 <code>code</code> 参数粘贴到下方：</p>
-            <div style="display: flex; gap: 8px; margin-top: 8px;">
-              <el-input v-model="authCode" placeholder="粘贴 authorization code" />
-              <el-button type="success" @click="handleCallback" :loading="saving">完成授权</el-button>
-            </div>
-          </div>
         </el-form-item>
       </el-form>
     </el-card>
 
-    <!-- Upload Settings -->
     <el-card class="section">
       <template #header>上传设置</template>
       <el-form label-width="140px">
@@ -112,11 +101,9 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getSettings, updateSettings, getOneDriveAuthURL, oneDriveCallback, getOneDriveStatus } from '@/api/admin'
-import type { SiteConfig } from '@/api/public'
+import { getSettings, updateSettings, getOneDriveStatus } from '@/api/admin'
 
 const saving = ref(false)
-const gettingURL = ref(false)
 
 const settings = reactive({
   site_name: '',
@@ -144,9 +131,6 @@ const odStatus = ref({ configured: false, has_client_id: false })
 const uploadSettings = reactive({
   max_file_size: 20,
 })
-
-const authURL = ref('')
-const authCode = ref('')
 
 onMounted(async () => {
   try {
@@ -232,60 +216,57 @@ async function saveUploadSettings() {
     saving.value = false
   }
 }
-
-async function getAuthURL() {
-  gettingURL.value = true
-  try {
-    const result = await getOneDriveAuthURL()
-    authURL.value = result.url
-    window.open(result.url, '_blank')
-  } finally {
-    gettingURL.value = false
-  }
-}
-
-async function handleCallback() {
-  if (!authCode.value) {
-    ElMessage.warning('请粘贴授权码')
-    return
-  }
-  saving.value = true
-  try {
-    await oneDriveCallback(authCode.value)
-    ElMessage.success('OneDrive 授权成功')
-    authURL.value = ''
-    authCode.value = ''
-    odStatus.value = await getOneDriveStatus()
-  } finally {
-    saving.value = false
-  }
-}
 </script>
 
 <style scoped>
-.admin-settings h3 {
-  font-size: 20px;
-  margin-bottom: 24px;
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.section-kicker {
+  color: var(--app-accent, #0f766e);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.page-header h2 {
+  margin-top: 2px;
+  color: var(--app-text, #1f2a37);
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.page-header span {
+  color: var(--app-text-muted, #6b7886);
+  font-size: 13px;
 }
 
 .section {
   margin-bottom: 24px;
+  border-color: var(--app-border, #dfe7ee);
 }
 
-.auth-url-box {
-  background: #f5f7fa;
-  padding: 16px;
-  border-radius: 8px;
+.status-tag {
+  margin-left: 12px;
+}
+
+.setting-hint {
   width: 100%;
+  margin-top: 4px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.auth-url-box p {
-  margin: 0 0 8px 0;
-}
-
-.auth-url-box code {
-  background: #e6e8eb;
-  padding: 2px 6px;
-  border-radius: 3px;
+@media (max-width: 720px) {
+  .page-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 </style>
