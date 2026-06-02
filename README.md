@@ -46,7 +46,7 @@ go run ./cmd/server
 cd frontend && npm install && npm run dev
 ```
 
-前端开发服务器运行在 http://localhost:3000，API 请求自动代理到后端。
+前端开发服务器运行在 http://localhost:3000 ，API 请求自动代理到后端。
 
 ## OneDrive 配置
 
