@@ -1,7 +1,7 @@
 # Binary
-server
-server-linux
-server.exe
+/server
+/server-linux
+/server.exe
 *.exe
 *~
 

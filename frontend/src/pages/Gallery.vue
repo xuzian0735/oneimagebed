@@ -48,7 +48,7 @@
             @click="toggleSelect(img.id)"
           >
             <div class="thumb">
-              <img :src="img.thumbnail_url || img.direct_url" :alt="img.original_name" loading="lazy" />
+              <img :src="getPublicImageUrl(img)" :alt="img.original_name" loading="lazy" />
               <span class="select-badge">{{ selectedIds.includes(img.id) ? '已选' : '选择' }}</span>
               <div class="item-overlay">
                 <el-button type="primary" size="small" circle @click.stop="showDetail(img)">
@@ -85,7 +85,7 @@
     <el-dialog v-model="dialogVisible" title="图片详情" width="700px">
       <div v-if="currentImage" class="detail-preview">
         <img
-          :src="currentImage.direct_url || currentImage.thumbnail_url"
+          :src="getPublicImageUrl(currentImage)"
           :alt="currentImage.original_name"
         />
       </div>
@@ -101,7 +101,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { getImages, deleteImage, batchDeleteImages, type ImageItem, type LinkFormats } from '@/api/images'
 import { useSiteConfig } from '@/composables/useSiteConfig'
-import { createImageLinks } from '@/utils/imageLinks'
+import { createImageLinks, getPublicImageUrl } from '@/utils/imageLinks'
 import { formatDate, formatFileSize } from '@/utils/format'
 import PublicHeader from '@/components/PublicHeader.vue'
 import LinkGenerator from '@/components/LinkGenerator.vue'

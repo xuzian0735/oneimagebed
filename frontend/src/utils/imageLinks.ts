@@ -12,6 +12,6 @@ export function createImageLinks(image: ImageItem, origin = window.location.orig
     markdown: `![${image.original_name}](${url})`,
     bbcode: `[img]${url}[/img]`,
     html: `<img src="${url}" alt="${image.original_name}" />`,
-    direct: image.direct_url,
+    direct: url,
   }
 }

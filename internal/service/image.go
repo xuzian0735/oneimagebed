@@ -290,6 +290,36 @@ func (s *ImageService) DeleteImage(id uint, userID uint) error {
 	return nil
 }
 
+// GetFreshDownloadURL retrieves a current OneDrive download URL for an image.
+func (s *ImageService) GetFreshDownloadURL(ctx context.Context, img *model.Image) (string, error) {
+	if img == nil {
+		return "", ErrImageNotFound
+	}
+
+	client, err := s.getOneDriveClient()
+	if err != nil {
+		return "", err
+	}
+
+	if img.OneDriveItemID != "" {
+		if directURL, err := client.GetDownloadURL(ctx, img.OneDriveItemID); err == nil && directURL != "" {
+			return directURL, nil
+		}
+	}
+
+	if img.OneDrivePath != "" {
+		item, err := client.GetFile(ctx, img.OneDrivePath)
+		if err != nil {
+			return "", err
+		}
+		if item.DownloadURL != "" {
+			return item.DownloadURL, nil
+		}
+	}
+
+	return "", fmt.Errorf("no download URL available")
+}
+
 // BatchDeleteImages deletes multiple images.
 func (s *ImageService) BatchDeleteImages(ids []uint, userID uint) error {
 	for _, id := range ids {
@@ -302,52 +332,96 @@ func (s *ImageService) BatchDeleteImages(ids []uint, userID uint) error {
 
 // GenerateLinkFormats generates all link formats for an image.
 func (s *ImageService) GenerateLinkFormats(img *model.Image) *model.LinkFormats {
-	// Prefer site_url from DB settings (set via admin panel), fall back to config
-	siteURL := s.siteURL
-	if dbURL, _ := s.settingService.Get(SettingSiteURL); dbURL != "" {
-		siteURL = dbURL
-	}
-	publicURL := fmt.Sprintf("%s/api/public/image/%d/%s", siteURL, img.ID, img.Filename)
+	publicURL := s.PublicImageURL(img)
 
 	return &model.LinkFormats{
 		URL:      publicURL,
 		Markdown: fmt.Sprintf("![%s](%s)", img.OriginalName, publicURL),
 		BBCode:   fmt.Sprintf("[img]%s[/img]", publicURL),
 		HTML:     fmt.Sprintf("<img src=\"%s\" alt=\"%s\" />", publicURL, img.OriginalName),
-		Direct:   img.DirectURL,
+		Direct:   publicURL,
 	}
 }
 
-// getOneDriveClient creates a OneDrive client from stored settings.
-func (s *ImageService) getOneDriveClient() (*onedrive.Client, error) {
-	clientID, _ := s.settingService.Get(SettingClientID)
-	clientSecret, _ := s.settingService.Get(SettingClientSecret)
-	redirectURI, _ := s.settingService.Get(SettingRedirectURI)
-	refreshToken, _ := s.settingService.Get(SettingRefreshToken)
-	region, _ := s.settingService.Get(SettingRegion)
-	accessToken, _ := s.settingService.Get(SettingAccessToken)
-	apiURL, _ := s.settingService.Get(SettingApiURL)
-	apiToken, _ := s.settingService.Get(SettingApiToken)
+// PublicImageURL returns the stable site URL for an image.
+func (s *ImageService) PublicImageURL(img *model.Image) string {
+	// Prefer site_url from DB settings (set via admin panel), fall back to config
+	siteURL := s.siteURL
+	if s.settingService != nil {
+		if dbURL, _ := s.settingService.Get(SettingSiteURL); dbURL != "" {
+			siteURL = dbURL
+		}
+	}
+	if siteURL != "" {
+		siteURL = strings.TrimRight(siteURL, "/")
+	}
+	if siteURL == "" {
+		siteURL = ""
+	}
+	return fmt.Sprintf("%s/api/public/image/%d/%s", siteURL, img.ID, img.Filename)
+}
+
+func (s *ImageService) oneDriveClientConfig() onedrive.ClientConfig {
+	var clientID, clientSecret, redirectURI, refreshToken, region, apiURL, apiToken string
+	if s.settingService != nil {
+		clientID, _ = s.settingService.Get(SettingClientID)
+		clientSecret, _ = s.settingService.Get(SettingClientSecret)
+		redirectURI, _ = s.settingService.Get(SettingRedirectURI)
+		refreshToken, _ = s.settingService.Get(SettingRefreshToken)
+		region, _ = s.settingService.Get(SettingRegion)
+		apiURL, _ = s.settingService.Get(SettingApiURL)
+		apiToken, _ = s.settingService.Get(SettingApiToken)
+	}
 
 	if region == "" {
 		region = "global"
 	}
 
-	client := onedrive.NewClient(onedrive.ClientConfig{
-		ClientID:     clientID,
-		ClientSecret: clientSecret,
-		RedirectURI:  redirectURI,
-		RefreshToken: refreshToken,
-		ApiURL:       apiURL,
-		ApiToken:     apiToken,
-		Region:       region,
-	})
+	return onedrive.ClientConfig{
+		ClientID:       clientID,
+		ClientSecret:   clientSecret,
+		RedirectURI:    redirectURI,
+		RefreshToken:   refreshToken,
+		ApiURL:         apiURL,
+		ApiToken:       apiToken,
+		Region:         region,
+		OnTokenRefresh: s.persistOneDriveTokens,
+	}
+}
 
-	if accessToken != "" {
+func (s *ImageService) oneDriveAccessToken() string {
+	if s.settingService == nil {
+		return ""
+	}
+	accessToken, _ := s.settingService.Get(SettingAccessToken)
+	return accessToken
+}
+
+func (s *ImageService) getOneDriveClient() (*onedrive.Client, error) {
+	client := onedrive.NewClient(s.oneDriveClientConfig())
+
+	if accessToken := s.oneDriveAccessToken(); accessToken != "" {
 		client.SetAccessToken(accessToken)
 	}
 
 	return client, nil
+}
+
+func (s *ImageService) persistOneDriveTokens(accessToken, refreshToken string) error {
+	if s.settingService == nil {
+		return nil
+	}
+	if accessToken != "" {
+		if err := s.settingService.Set(SettingAccessToken, accessToken); err != nil {
+			return err
+		}
+	}
+	if refreshToken != "" {
+		if err := s.settingService.Set(SettingRefreshToken, refreshToken); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // isAllowedType checks if the MIME type is allowed.

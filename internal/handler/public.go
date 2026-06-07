@@ -18,12 +18,14 @@ import (
 // PublicHandler handles public endpoints.
 type PublicHandler struct {
 	settingService *service.SettingService
+	imageService   *service.ImageService
 }
 
 // NewPublicHandler creates a new PublicHandler.
-func NewPublicHandler(settingService *service.SettingService) *PublicHandler {
+func NewPublicHandler(settingService *service.SettingService, imageService *service.ImageService) *PublicHandler {
 	return &PublicHandler{
 		settingService: settingService,
+		imageService:   imageService,
 	}
 }
 
@@ -60,41 +62,18 @@ func (h *PublicHandler) ServeImage(c *gin.Context) {
 		return
 	}
 
-	// Proxy the image from OneDrive direct URL
-	if img.DirectURL != "" {
-		if !isTrustedImageProxyURL(img.DirectURL) {
-			c.String(http.StatusBadGateway, "Invalid image URL")
-			return
-		}
-
+	if h.imageService != nil {
 		reqCtx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
 
-		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, img.DirectURL, nil)
-		if err != nil {
-			c.String(http.StatusInternalServerError, "Failed to create image request")
+		if directURL, err := h.imageService.GetFreshDownloadURL(reqCtx, &img); err == nil && directURL != "" {
+			proxyImageURL(c, directURL, img.Size, img.MimeType)
 			return
 		}
+	}
 
-		resp, err := imageProxyClient.Do(req)
-		if err != nil {
-			c.String(http.StatusInternalServerError, "Failed to fetch image")
-			return
-		}
-		defer resp.Body.Close()
-
-		for k, v := range resp.Header {
-			if k == "Content-Type" || k == "Cache-Control" || k == "ETag" || k == "Last-Modified" {
-				c.Header(k, v[0])
-			}
-		}
-		c.Header("Cache-Control", "public, max-age=86400")
-		c.Status(resp.StatusCode)
-		limit := img.Size + 1
-		if limit <= 1 {
-			limit = 25*1024*1024 + 1
-		}
-		_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, limit))
+	if img.DirectURL != "" {
+		proxyImageURL(c, img.DirectURL, img.Size, img.MimeType)
 		return
 	}
 
@@ -105,6 +84,60 @@ func (h *PublicHandler) ServeImage(c *gin.Context) {
 	}
 
 	c.String(http.StatusNotFound, "No URL available")
+}
+
+func proxyImageURL(c *gin.Context, imageURL string, size int64, mimeType string) {
+	if !isTrustedImageProxyURL(imageURL) {
+		c.String(http.StatusBadGateway, "Invalid image URL")
+		return
+	}
+
+	reqCtx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "Failed to create image request")
+		return
+	}
+
+	resp, err := imageProxyClient.Do(req)
+	if err != nil {
+		c.String(http.StatusInternalServerError, "Failed to fetch image")
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		c.String(http.StatusBadGateway, "Failed to fetch image")
+		return
+	}
+
+	contentType := resp.Header.Get("Content-Type")
+	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	if mediaType != "" && !strings.HasPrefix(mediaType, "image/") && mediaType != "application/octet-stream" {
+		c.String(http.StatusBadGateway, "Upstream response is not an image")
+		return
+	}
+
+	for k, v := range resp.Header {
+		if k == "ETag" || k == "Last-Modified" {
+			c.Header(k, v[0])
+		}
+	}
+	if contentType == "" || mediaType == "application/octet-stream" {
+		contentType = mimeType
+	}
+	if contentType != "" {
+		c.Header("Content-Type", contentType)
+	}
+	c.Header("Cache-Control", "public, max-age=86400")
+	c.Status(resp.StatusCode)
+	limit := size + 1
+	if limit <= 1 {
+		limit = 25*1024*1024 + 1
+	}
+	_, _ = io.Copy(c.Writer, io.LimitReader(resp.Body, limit))
 }
 
 func getOrDefault(m map[string]string, key, defaultVal string) string {

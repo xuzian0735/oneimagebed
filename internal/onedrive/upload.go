@@ -53,10 +53,7 @@ func (c *Client) uploadSmallWithRetry(ctx context.Context, filePath string, read
 			if err != nil {
 				return nil, err
 			}
-			c.accessToken = tokenResp.AccessToken
-			if tokenResp.RefreshToken != "" {
-				c.refreshToken = tokenResp.RefreshToken
-			}
+			c.applyTokenResponse(tokenResp)
 			return c.uploadSmallWithRetry(ctx, filePath, reader, size, mimeType, true)
 		}
 		return nil, fmt.Errorf("small upload graph error: %s - %s", graphErr.Error.Code, graphErr.Error.Message)

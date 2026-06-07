@@ -12,27 +12,32 @@ import (
 
 // Client wraps the Microsoft Graph API with automatic token refresh.
 type Client struct {
-	httpClient   *resty.Client
-	accessToken  string
-	clientID     string
-	clientSecret string
-	redirectURI  string
-	refreshToken string
-	region       string
-	apiBase      string
-	apiURL       string // proxy API URL for token refresh (e.g. OpenList renewapi)
-	apiToken     string // API authentication token for proxy service
+	httpClient     *resty.Client
+	accessToken    string
+	clientID       string
+	clientSecret   string
+	redirectURI    string
+	refreshToken   string
+	region         string
+	apiBase        string
+	apiURL         string // proxy API URL for token refresh (e.g. OpenList renewapi)
+	apiToken       string // API authentication token for proxy service
+	onTokenRefresh TokenRefreshFunc
 }
+
+// TokenRefreshFunc is called after the client refreshes OAuth tokens.
+type TokenRefreshFunc func(accessToken, refreshToken string) error
 
 // ClientConfig holds the configuration for creating a Client.
 type ClientConfig struct {
-	ClientID     string
-	ClientSecret string
-	RedirectURI  string
-	RefreshToken string
-	Region       string // "global", "cn", "us", "de"
-	ApiURL       string // optional proxy API URL for token refresh
-	ApiToken     string // optional API auth token for proxy service
+	ClientID       string
+	ClientSecret   string
+	RedirectURI    string
+	RefreshToken   string
+	Region         string // "global", "cn", "us", "de"
+	ApiURL         string // optional proxy API URL for token refresh
+	ApiToken       string // optional API auth token for proxy service
+	OnTokenRefresh TokenRefreshFunc
 }
 
 // NewClient creates a new OneDrive API client.
@@ -46,15 +51,16 @@ func NewClient(cfg ClientConfig) *Client {
 		httpClient: resty.New().
 			SetTimeout(60 * time.Second).
 			SetRetryCount(2),
-		accessToken:  "",
-		clientID:     cfg.ClientID,
-		clientSecret: cfg.ClientSecret,
-		redirectURI:  cfg.RedirectURI,
-		refreshToken: cfg.RefreshToken,
-		region:       cfg.Region,
-		apiBase:      host.Api,
-		apiURL:       cfg.ApiURL,
-		apiToken:     cfg.ApiToken,
+		accessToken:    "",
+		clientID:       cfg.ClientID,
+		clientSecret:   cfg.ClientSecret,
+		redirectURI:    cfg.RedirectURI,
+		refreshToken:   cfg.RefreshToken,
+		region:         cfg.Region,
+		apiBase:        host.Api,
+		apiURL:         cfg.ApiURL,
+		apiToken:       cfg.ApiToken,
+		onTokenRefresh: cfg.OnTokenRefresh,
 	}
 
 	return c
@@ -68,6 +74,23 @@ func (c *Client) SetAccessToken(token string) {
 // GetRefreshToken returns the current refresh token (for persistence).
 func (c *Client) GetRefreshToken() string {
 	return c.refreshToken
+}
+
+func (c *Client) applyTokenResponse(tokenResp *TokenResponse) {
+	if tokenResp == nil {
+		return
+	}
+
+	c.accessToken = tokenResp.AccessToken
+	if tokenResp.RefreshToken != "" {
+		c.refreshToken = tokenResp.RefreshToken
+	}
+
+	if c.onTokenRefresh != nil {
+		if err := c.onTokenRefresh(c.accessToken, c.refreshToken); err != nil {
+			logrus.Warnf("Failed to persist refreshed OneDrive token: %v", err)
+		}
+	}
 }
 
 // Request sends an authenticated request to Microsoft Graph API.
@@ -111,10 +134,7 @@ func (c *Client) requestWithRetry(ctx context.Context, method, url string, body 
 				logrus.Errorf("Token refresh failed: %v", err)
 				return fmt.Errorf("token refresh failed: %w", err)
 			}
-			c.accessToken = tokenResp.AccessToken
-			if tokenResp.RefreshToken != "" {
-				c.refreshToken = tokenResp.RefreshToken
-			}
+			c.applyTokenResponse(tokenResp)
 			logrus.Info("Token refreshed successfully")
 			return c.requestWithRetry(ctx, method, url, body, result, true)
 		}
@@ -161,10 +181,7 @@ func (c *Client) rawRequestWithRetry(ctx context.Context, method, url string, bo
 				logrus.Errorf("Token refresh failed: %v", err)
 				return nil, fmt.Errorf("token refresh failed: %w", err)
 			}
-			c.accessToken = tokenResp.AccessToken
-			if tokenResp.RefreshToken != "" {
-				c.refreshToken = tokenResp.RefreshToken
-			}
+			c.applyTokenResponse(tokenResp)
 			logrus.Info("Token refreshed successfully")
 			return c.rawRequestWithRetry(ctx, method, url, body, true)
 		}

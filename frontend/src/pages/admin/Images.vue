@@ -20,7 +20,7 @@
       <el-table :data="images" stripe class="image-table" v-loading="loading">
         <el-table-column label="预览" width="80">
           <template #default="{ row }">
-            <img :src="row.thumbnail_url || row.direct_url" :alt="row.original_name" class="image-thumb" />
+            <img :src="getPublicImageUrl(row)" :alt="row.original_name" class="image-thumb" />
           </template>
         </el-table-column>
         <el-table-column prop="original_name" label="文件名" min-width="200" show-overflow-tooltip />

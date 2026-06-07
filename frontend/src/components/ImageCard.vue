@@ -2,7 +2,7 @@
   <div class="image-card" @click="$emit('click')">
     <div class="image-thumb">
       <img
-        :src="image.thumbnail_url || image.direct_url"
+        :src="getPublicImageUrl(image)"
         :alt="image.original_name"
         loading="lazy"
       />
@@ -26,6 +26,7 @@
 import { Delete } from '@element-plus/icons-vue'
 import type { ImageItem } from '@/api/images'
 import { formatDate, formatFileSize } from '@/utils/format'
+import { getPublicImageUrl } from '@/utils/imageLinks'
 
 defineProps<{
   image: ImageItem
