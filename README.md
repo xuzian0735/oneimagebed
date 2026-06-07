@@ -71,14 +71,19 @@ cd frontend && npm install && npm run dev
 | `IMG_ADMIN_TOKEN` | 管理员静态 Token | 自动生成 |
 | `IMG_DATA_DIR` | 数据目录 | data/ |
 | `IMG_UPLOAD_MAX_SIZE` | 最大上传大小（字节） | 20971520 (20MB) |
+| `IMG_DEFAULT_ADMIN_PASSWORD` | 首次启动时 admin 用户的初始密码；为空则自动生成一次性密码 | 自动生成 |
+| `IMG_CORS_ALLOW_ORIGINS` | CORS 允许的来源，逗号分隔 | * |
+| `IMG_CORS_ALLOW_METHODS` | CORS 允许的方法，逗号分隔 | GET,POST,PUT,DELETE,OPTIONS |
+| `IMG_CORS_ALLOW_HEADERS` | CORS 允许的请求头，逗号分隔 | Authorization,Content-Type |
+| `IMG_CORS_ALLOW_CREDENTIALS` | CORS 是否允许 credentials；`*` origin 下会自动关闭 | false |
 
 ## 默认管理员
 
 首次启动自动创建：
 - 用户名：`admin`
-- 密码：`admin123`
+- 密码：默认自动生成并仅在首次启动日志中显示；也可通过 `IMG_DEFAULT_ADMIN_PASSWORD` 指定
 
-**请立即修改默认密码！**
+**首次登录后请立即修改初始密码！**
 
 ## 技术栈
 

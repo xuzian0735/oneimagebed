@@ -27,7 +27,7 @@ api.interceptors.response.use(
     return body.data
   },
   (error) => {
-    const msg = error.message || 'Network error'
+    const msg = error.response?.data?.message || error.message || 'Network error'
     ElMessage.error(msg)
     return Promise.reject(error)
   }

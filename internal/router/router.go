@@ -4,9 +4,11 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/onedrive-image-hosting/internal/config"
 	"github.com/onedrive-image-hosting/internal/handler"
 	"github.com/onedrive-image-hosting/internal/middleware"
 )
@@ -18,18 +20,16 @@ func SetupRouter(
 	imageHandler *handler.ImageHandler,
 	adminHandler *handler.AdminHandler,
 	publicHandler *handler.PublicHandler,
+	corsCfg config.CorsCfg,
 	authMiddleware *middleware.AuthMiddleware,
 	staticFS fs.FS,
 ) *gin.Engine {
 	r := gin.Default()
 
+	r.Use(securityHeaders())
+
 	// CORS
-	r.Use(cors.New(cors.Config{
-		AllowOrigins:     []string{"*"},
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Authorization", "Content-Type"},
-		AllowCredentials: true,
-	}))
+	r.Use(cors.New(buildCORSConfig(corsCfg)))
 
 	// Apply auth middleware globally
 	r.Use(authMiddleware.Auth())
@@ -97,6 +97,56 @@ func SetupRouter(
 	})
 
 	return r
+}
+
+func securityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		c.Header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+		c.Next()
+	}
+}
+
+func buildCORSConfig(cfg config.CorsCfg) cors.Config {
+	allowOrigins := cfg.AllowOrigins
+	if len(allowOrigins) == 0 {
+		allowOrigins = []string{"*"}
+	}
+
+	allowMethods := cfg.AllowMethods
+	if len(allowMethods) == 0 {
+		allowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
+	}
+
+	allowHeaders := cfg.AllowHeaders
+	if len(allowHeaders) == 0 {
+		allowHeaders = []string{"Authorization", "Content-Type"}
+	}
+
+	allowCredentials := cfg.AllowCredentials
+	if allowCredentials && hasWildcardOrigin(allowOrigins) {
+		allowCredentials = false
+	}
+
+	return cors.Config{
+		AllowOrigins:     allowOrigins,
+		AllowMethods:     allowMethods,
+		AllowHeaders:     allowHeaders,
+		AllowCredentials: allowCredentials,
+		MaxAge:           12 * time.Hour,
+	}
+}
+
+func hasWildcardOrigin(origins []string) bool {
+	for _, origin := range origins {
+		if origin == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 // serveFrontend serves the embedded frontend SPA.

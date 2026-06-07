@@ -78,7 +78,7 @@ func (m *AuthMiddleware) AuthRequired() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user := GetUser(c)
 		if user == nil || user.IsGuest() {
-			c.JSON(http.StatusOK, model.Resp{
+			c.JSON(http.StatusUnauthorized, model.Resp{
 				Code:    401,
 				Message: "Authentication required",
 				Data:    nil,
@@ -95,7 +95,7 @@ func (m *AuthMiddleware) AuthAdmin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user := GetUser(c)
 		if user == nil || !user.IsAdmin() {
-			c.JSON(http.StatusOK, model.Resp{
+			c.JSON(http.StatusForbidden, model.Resp{
 				Code:    403,
 				Message: "Admin privileges required",
 				Data:    nil,

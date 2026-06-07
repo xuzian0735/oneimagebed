@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/onedrive-image-hosting/internal/model"
 )
@@ -14,9 +16,11 @@ func Success(c *gin.Context, data interface{}) {
 	})
 }
 
-// Error sends an error JSON response (patterned after OpenList).
-// All responses return HTTP 200 with actual status in the Code field.
+// Error sends an error JSON response with the same code in the response body.
 func Error(c *gin.Context, httpStatus int, code int, message string) {
+	if httpStatus == http.StatusOK && code >= http.StatusBadRequest && code <= http.StatusNetworkAuthenticationRequired {
+		httpStatus = code
+	}
 	c.JSON(httpStatus, model.Resp{
 		Code:    code,
 		Message: message,

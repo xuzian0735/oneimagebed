@@ -25,6 +25,7 @@ const (
 	SettingGuestUpload  = "guest_upload"
 	SettingMaxFileSize  = "max_file_size"
 	SettingSiteURL      = "site_url"
+	SettingAdminToken   = "admin_token"
 )
 
 // SettingService handles system settings.

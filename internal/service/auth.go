@@ -1,6 +1,8 @@
 package service
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -137,16 +139,25 @@ func HashPassword(password string) (string, error) {
 
 // CreateDefaultAdmin creates the default admin user if no users exist,
 // and ensures the admin account always has the correct admin role.
-func CreateDefaultAdmin() {
+func CreateDefaultAdmin(initialPassword string) (string, bool, error) {
 	var count int64
 	db.GetDB().Model(&model.User{}).Count(&count)
 
-	hash, err := HashPassword("admin123")
-	if err != nil {
-		logrus.Fatalf("Failed to hash default admin password: %v", err)
-	}
-
 	if count == 0 {
+		password := initialPassword
+		if password == "" {
+			var err error
+			password, err = randomBootstrapPassword()
+			if err != nil {
+				return "", false, fmt.Errorf("failed to generate admin password: %w", err)
+			}
+		}
+
+		hash, err := HashPassword(password)
+		if err != nil {
+			return "", false, fmt.Errorf("failed to hash default admin password: %w", err)
+		}
+
 		admin := model.User{
 			Username:     "admin",
 			PasswordHash: hash,
@@ -156,13 +167,25 @@ func CreateDefaultAdmin() {
 		}
 
 		if err := db.GetDB().Create(&admin).Error; err != nil {
-			logrus.Fatalf("Failed to create default admin user: %v", err)
+			return "", false, fmt.Errorf("failed to create default admin user: %w", err)
 		}
 
-		logrus.Info("Default admin user created (username: admin, password: admin123)")
-		logrus.Warn("Please change the default admin password immediately!")
+		logrus.Info("Default admin user created (username: admin)")
+		return password, true, nil
 	} else {
 		// Ensure the admin user always has admin role (fix legacy data)
-		db.GetDB().Model(&model.User{}).Where("username = ? AND role != ?", "admin", model.RoleAdmin).Update("role", model.RoleAdmin)
+		if err := db.GetDB().Model(&model.User{}).Where("username = ? AND role != ?", "admin", model.RoleAdmin).Update("role", model.RoleAdmin).Error; err != nil {
+			return "", false, err
+		}
 	}
+
+	return "", false, nil
+}
+
+func randomBootstrapPassword() (string, error) {
+	b := make([]byte, 18)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }

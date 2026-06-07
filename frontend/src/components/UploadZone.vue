@@ -17,7 +17,7 @@
       </div>
       <div class="upload-copy">
         <p class="upload-text">拖放图片到此处</p>
-        <p class="upload-hint">JPG、PNG、GIF、WebP、BMP、SVG · 最大 {{ maxSizeMb }}MB</p>
+        <p class="upload-hint">JPG、PNG、GIF、WebP、BMP · 最大 {{ maxSizeMb }}MB</p>
       </div>
       <input
         ref="fileInput"

@@ -11,10 +11,12 @@ import (
 )
 
 var (
-	ErrUserNotFound  = errors.New("user not found")
-	ErrUsernameTaken = errors.New("username is already taken")
-	ErrCannotDeleteSelf = errors.New("cannot delete yourself")
-	ErrCannotDeleteAdmin = errors.New("cannot disable or delete the last admin")
+	ErrUserNotFound        = errors.New("user not found")
+	ErrUsernameTaken       = errors.New("username is already taken")
+	ErrCannotDeleteSelf    = errors.New("cannot delete yourself")
+	ErrCannotDeleteAdmin   = errors.New("cannot disable or delete the last admin")
+	ErrInvalidRole         = errors.New("invalid user role")
+	ErrInvalidStorageLimit = errors.New("invalid storage limit")
 )
 
 // UserService handles user management.
@@ -88,24 +90,69 @@ func (s *UserService) CreateUser(username, password string, role int, storageLim
 	return &user, nil
 }
 
-// UpdateUser updates user fields. Password is only updated if non-empty.
-func (s *UserService) UpdateUser(id uint, updates map[string]interface{}) error {
+// UserUpdate contains the admin-editable user fields.
+type UserUpdate struct {
+	Password     *string
+	Role         *int
+	StorageLimit *int64
+	Disabled     *bool
+}
+
+// UpdateUser updates whitelisted user fields. Password is only updated if non-empty.
+func (s *UserService) UpdateUser(id uint, update UserUpdate) error {
 	var user model.User
 	if err := db.GetDB().First(&user, id).Error; err != nil {
 		return ErrUserNotFound
 	}
 
-	// Handle password separately (needs hashing)
-	if password, ok := updates["password"].(string); ok && password != "" {
-		hash, err := HashPassword(password)
+	updates := make(map[string]interface{})
+
+	if update.Password != nil && *update.Password != "" {
+		hash, err := HashPassword(*update.Password)
 		if err != nil {
 			return err
 		}
 		updates["password_hash"] = hash
 		updates["pwd_ts"] = time.Now().Unix() // invalidate existing tokens
 	}
-	delete(updates, "password")
-	delete(updates, "id") // protect against ID overwrite
+
+	roleAfter := user.Role
+	if update.Role != nil {
+		if *update.Role < model.RoleAdmin || *update.Role > model.RoleGuest {
+			return ErrInvalidRole
+		}
+		roleAfter = *update.Role
+		updates["role"] = *update.Role
+	}
+
+	if update.StorageLimit != nil {
+		if *update.StorageLimit < 0 {
+			return ErrInvalidStorageLimit
+		}
+		updates["storage_limit"] = *update.StorageLimit
+	}
+
+	disabledAfter := user.Disabled
+	if update.Disabled != nil {
+		disabledAfter = *update.Disabled
+		updates["disabled"] = *update.Disabled
+	}
+
+	if user.Role == model.RoleAdmin && !user.Disabled && (roleAfter != model.RoleAdmin || disabledAfter) {
+		var otherActiveAdmins int64
+		if err := db.GetDB().Model(&model.User{}).
+			Where("id <> ? AND role = ? AND disabled = ?", user.ID, model.RoleAdmin, false).
+			Count(&otherActiveAdmins).Error; err != nil {
+			return err
+		}
+		if otherActiveAdmins == 0 {
+			return ErrCannotDeleteAdmin
+		}
+	}
+
+	if len(updates) == 0 {
+		return nil
+	}
 
 	return db.GetDB().Model(&user).Updates(updates).Error
 }

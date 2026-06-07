@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -13,6 +15,11 @@ type UploadHandler struct {
 	imageService   *service.ImageService
 	settingService *service.SettingService
 }
+
+const (
+	defaultMaxUploadSize     int64 = 20 * 1024 * 1024
+	multipartRequestOverhead int64 = 1 * 1024 * 1024
+)
 
 // NewUploadHandler creates a new UploadHandler.
 func NewUploadHandler(imageService *service.ImageService, settingService *service.SettingService) *UploadHandler {
@@ -47,8 +54,17 @@ func (h *UploadHandler) GuestUpload(c *gin.Context) {
 }
 
 func (h *UploadHandler) handleUpload(c *gin.Context, userID uint) {
+	if maxBytes := h.maxUploadRequestBytes(); maxBytes > 0 {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes+multipartRequestOverhead)
+	}
+
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			Error(c, http.StatusOK, http.StatusRequestEntityTooLarge, "Uploaded file is too large.")
+			return
+		}
 		Error(c, http.StatusOK, 400, "No file provided. Use form field 'file'")
 		return
 	}
@@ -73,4 +89,21 @@ func (h *UploadHandler) handleUpload(c *gin.Context, userID uint) {
 		"image": img,
 		"links": links,
 	})
+}
+
+func (h *UploadHandler) maxUploadRequestBytes() int64 {
+	if h.settingService == nil {
+		return defaultMaxUploadSize
+	}
+
+	maxSizeStr, _ := h.settingService.Get(service.SettingMaxFileSize)
+	if maxSizeStr == "" {
+		return defaultMaxUploadSize
+	}
+
+	var maxSize int64
+	if _, err := fmt.Sscanf(maxSizeStr, "%d", &maxSize); err != nil || maxSize <= 0 {
+		return defaultMaxUploadSize
+	}
+	return maxSize
 }

@@ -1,6 +1,7 @@
 package onedrive
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,7 +17,19 @@ type ProgressFunc func(percent float64)
 
 // UploadSmall uploads a file <= 4MB using a simple PUT request.
 func (c *Client) UploadSmall(ctx context.Context, filePath string, reader io.Reader, size int64, mimeType string) (*DriveItem, error) {
+	body, err := reusableSmallUploadBody(reader)
+	if err != nil {
+		return nil, err
+	}
+	return c.uploadSmallWithRetry(ctx, filePath, body, size, mimeType, false)
+}
+
+func (c *Client) uploadSmallWithRetry(ctx context.Context, filePath string, reader io.ReadSeeker, size int64, mimeType string, tokenRefreshed bool) (*DriveItem, error) {
 	url := fmt.Sprintf("%s/v1.0/me/drive/root:%s:/content", c.apiBase, filePath)
+
+	if _, err := reader.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("failed to rewind upload body: %w", err)
+	}
 
 	req := c.httpClient.R().SetContext(ctx)
 	if c.accessToken != "" {
@@ -35,7 +48,7 @@ func (c *Client) UploadSmall(ctx context.Context, filePath string, reader io.Rea
 	}
 
 	if graphErr.Error.Code != "" {
-		if graphErr.Error.Code == "InvalidAuthenticationToken" {
+		if graphErr.Error.Code == "InvalidAuthenticationToken" && !tokenRefreshed {
 			tokenResp, err := RefreshAccessTokenWithProxy(c.clientID, c.clientSecret, c.redirectURI, c.refreshToken, c.region, c.apiURL, c.apiToken)
 			if err != nil {
 				return nil, err
@@ -44,7 +57,7 @@ func (c *Client) UploadSmall(ctx context.Context, filePath string, reader io.Rea
 			if tokenResp.RefreshToken != "" {
 				c.refreshToken = tokenResp.RefreshToken
 			}
-			return c.UploadSmall(ctx, filePath, reader, size, mimeType)
+			return c.uploadSmallWithRetry(ctx, filePath, reader, size, mimeType, true)
 		}
 		return nil, fmt.Errorf("small upload graph error: %s - %s", graphErr.Error.Code, graphErr.Error.Message)
 	}
@@ -53,6 +66,17 @@ func (c *Client) UploadSmall(ctx context.Context, filePath string, reader io.Rea
 
 	// Fetch the created item for metadata
 	return c.GetFile(ctx, filePath)
+}
+
+func reusableSmallUploadBody(reader io.Reader) (io.ReadSeeker, error) {
+	if seeker, ok := reader.(io.ReadSeeker); ok {
+		return seeker, nil
+	}
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read small upload body: %w", err)
+	}
+	return bytes.NewReader(data), nil
 }
 
 // UploadLarge uploads a file > 4MB using chunked upload session.

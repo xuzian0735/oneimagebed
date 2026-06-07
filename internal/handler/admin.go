@@ -151,16 +151,30 @@ func (h *AdminHandler) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	var req map[string]interface{}
+	var req struct {
+		Password     *string `json:"password"`
+		Role         *int    `json:"role"`
+		StorageLimit *int64  `json:"storage_limit"`
+		Disabled     *bool   `json:"disabled"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		Error(c, 200, 400, "Invalid request body")
 		return
 	}
 
-	if err := h.userService.UpdateUser(uint(id), req); err != nil {
+	if err := h.userService.UpdateUser(uint(id), service.UserUpdate{
+		Password:     req.Password,
+		Role:         req.Role,
+		StorageLimit: req.StorageLimit,
+		Disabled:     req.Disabled,
+	}); err != nil {
 		switch err {
 		case service.ErrUserNotFound:
 			Error(c, 200, 404, "User not found")
+		case service.ErrInvalidRole, service.ErrInvalidStorageLimit:
+			Error(c, 200, 400, err.Error())
+		case service.ErrCannotDeleteAdmin:
+			Error(c, 200, 403, "Cannot disable or demote the last active admin user")
 		default:
 			Error(c, 200, 500, err.Error())
 		}
@@ -178,12 +192,17 @@ func (h *AdminHandler) DeleteUser(c *gin.Context) {
 		return
 	}
 
-	// Get current user from context - admin deleting from context
-	// For simplicity, use 0 as current user (admin operations don't self-delete)
-	if err := h.userService.DeleteUser(uint(id), 0); err != nil {
+	currentUser := middleware.GetUser(c)
+	var currentUserID uint
+	if currentUser != nil {
+		currentUserID = currentUser.ID
+	}
+	if err := h.userService.DeleteUser(uint(id), currentUserID); err != nil {
 		switch err {
 		case service.ErrUserNotFound:
 			Error(c, 200, 404, "User not found")
+		case service.ErrCannotDeleteSelf:
+			Error(c, 200, 403, "Cannot delete yourself")
 		case service.ErrCannotDeleteAdmin:
 			Error(c, 200, 403, "Cannot delete the last admin user")
 		default:
@@ -206,16 +225,27 @@ func (h *AdminHandler) GetSettings(c *gin.Context) {
 	// Strip sensitive values for display
 	safeSettings := make(map[string]string)
 	for k, v := range settings {
-		safeSettings[k] = v
-	}
-	// Mask secret values
-	if _, ok := safeSettings[service.SettingClientSecret]; ok {
-		if safeSettings[service.SettingClientSecret] != "" {
-			safeSettings[service.SettingClientSecret] = "***"
+		if isSensitiveSetting(k) && v != "" {
+			safeSettings[k] = "***"
+		} else {
+			safeSettings[k] = v
 		}
 	}
 
 	Success(c, safeSettings)
+}
+
+func isSensitiveSetting(key string) bool {
+	switch key {
+	case service.SettingClientSecret,
+		service.SettingRefreshToken,
+		service.SettingAccessToken,
+		service.SettingApiToken,
+		service.SettingAdminToken:
+		return true
+	default:
+		return false
+	}
 }
 
 // UpdateSettings handles PUT /api/admin/settings
@@ -296,7 +326,7 @@ func (h *AdminHandler) OAuthCallback(c *gin.Context) {
 	h.settingService.Set(service.SettingRefreshToken, tokenResp.RefreshToken)
 
 	Success(c, gin.H{
-		"message": "OneDrive connected successfully",
+		"message":    "OneDrive connected successfully",
 		"expires_in": tokenResp.ExpiresIn,
 	})
 }
@@ -312,8 +342,8 @@ func (h *AdminHandler) OAuthStatus(c *gin.Context) {
 	proxyMode := apiURL != ""
 
 	Success(c, gin.H{
-		"configured":   configured,
+		"configured":    configured,
 		"has_client_id": hasClientID,
-		"proxy_mode":   proxyMode,
+		"proxy_mode":    proxyMode,
 	})
 }

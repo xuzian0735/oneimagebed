@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 // Config holds all configuration for the application.
@@ -60,16 +62,16 @@ func DefaultConfig() *Config {
 			AllowOrigins:     []string{"*"},
 			AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 			AllowHeaders:     []string{"Authorization", "Content-Type"},
-			AllowCredentials: true,
+			AllowCredentials: false,
 		},
 		Upload: UploadCfg{
 			MaxFileSize:     20 * 1024 * 1024, // 20MB
-			AllowedTypes:    []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/svg+xml"},
+			AllowedTypes:    []string{"image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"},
 			GuestUpload:     false,
 			ChunkSize:       5, // 5MB chunks
 			DefaultBasePath: "/Images",
 		},
-		SiteURL:   "http://localhost:8080",
+		SiteURL:    "http://localhost:8080",
 		AdminToken: randomString(32),
 	}
 }
@@ -150,10 +152,36 @@ func applyEnvOverrides(cfg *Config) {
 	if v := os.Getenv("IMG_DATA_DIR"); v != "" {
 		cfg.DataDir = v
 	}
+	if v := os.Getenv("IMG_CORS_ALLOW_ORIGINS"); v != "" {
+		cfg.Cors.AllowOrigins = splitEnvList(v)
+	}
+	if v := os.Getenv("IMG_CORS_ALLOW_METHODS"); v != "" {
+		cfg.Cors.AllowMethods = splitEnvList(v)
+	}
+	if v := os.Getenv("IMG_CORS_ALLOW_HEADERS"); v != "" {
+		cfg.Cors.AllowHeaders = splitEnvList(v)
+	}
+	if v := os.Getenv("IMG_CORS_ALLOW_CREDENTIALS"); v != "" {
+		if parsed, err := strconv.ParseBool(v); err == nil {
+			cfg.Cors.AllowCredentials = parsed
+		}
+	}
 }
 
 func randomString(n int) string {
 	b := make([]byte, n)
 	rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+func splitEnvList(v string) []string {
+	parts := strings.Split(v, ",")
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			result = append(result, part)
+		}
+	}
+	return result
 }

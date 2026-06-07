@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/gabriel-vasile/mimetype"
 	"github.com/google/uuid"
 	"github.com/onedrive-image-hosting/internal/db"
 	"github.com/onedrive-image-hosting/internal/model"
@@ -17,10 +17,10 @@ import (
 )
 
 var (
-	ErrImageNotFound     = errors.New("image not found")
-	ErrNotOwner          = errors.New("not the owner of this image")
-	ErrStorageExceeded   = errors.New("storage quota exceeded")
-	ErrFileTypeNotAllowed = errors.New("file type not allowed")
+	ErrImageNotFound         = errors.New("image not found")
+	ErrNotOwner              = errors.New("not the owner of this image")
+	ErrStorageExceeded       = errors.New("storage quota exceeded")
+	ErrFileTypeNotAllowed    = errors.New("file type not allowed")
 	ErrOneDriveNotConfigured = errors.New("OneDrive is not configured")
 )
 
@@ -47,10 +47,10 @@ func (s *ImageService) Upload(ctx context.Context, userID uint, file multipart.F
 		return nil, nil, ErrOneDriveNotConfigured
 	}
 
-	// Validate file type
-	mimeType := header.Header.Get("Content-Type")
-	if mimeType == "" {
-		mimeType = detectMimeType(header.Filename)
+	// Validate the actual file type instead of trusting request headers.
+	mimeType, err := detectContentMimeType(file)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to inspect file type: %w", err)
 	}
 	if !s.isAllowedType(mimeType) {
 		return nil, nil, ErrFileTypeNotAllowed
@@ -86,10 +86,7 @@ func (s *ImageService) Upload(ctx context.Context, userID uint, file multipart.F
 	if basePath == "" {
 		basePath = "/Images"
 	}
-	ext := strings.ToLower(filepath.Ext(header.Filename))
-	if ext == "" {
-		ext = extensionFromMimeType(mimeType)
-	}
+	ext := extensionFromMimeType(mimeType)
 	uniqueName := uuid.New().String() + ext
 	now := time.Now()
 	uploadPath := fmt.Sprintf("%s/%d/%02d/%02d/%s",
@@ -228,10 +225,7 @@ func (s *ImageService) GetAllImages(search *model.ImageSearchReq) ([]model.Image
 		return nil, 0, err
 	}
 
-	sortBy := "created_at"
-	if search.SortBy != "" {
-		sortBy = search.SortBy
-	}
+	sortBy := safeImageSortColumn(search.SortBy)
 	order := "DESC"
 	if search.Order == "asc" {
 		order = "ASC"
@@ -360,7 +354,7 @@ func (s *ImageService) getOneDriveClient() (*onedrive.Client, error) {
 func (s *ImageService) isAllowedType(mimeType string) bool {
 	allowedTypes := []string{
 		"image/png", "image/jpeg", "image/gif", "image/webp",
-		"image/bmp", "image/svg+xml", "image/tiff", "image/x-icon",
+		"image/bmp", "image/tiff", "image/x-icon",
 	}
 	for _, allowed := range allowedTypes {
 		if mimeType == allowed {
@@ -370,29 +364,18 @@ func (s *ImageService) isAllowedType(mimeType string) bool {
 	return false
 }
 
-// detectMimeType returns MIME type based on file extension.
-func detectMimeType(filename string) string {
-	ext := strings.ToLower(filepath.Ext(filename))
-	switch ext {
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".gif":
-		return "image/gif"
-	case ".webp":
-		return "image/webp"
-	case ".bmp":
-		return "image/bmp"
-	case ".svg":
-		return "image/svg+xml"
-	case ".ico":
-		return "image/x-icon"
-	case ".tiff", ".tif":
-		return "image/tiff"
-	default:
-		return "image/png" // default
+func detectContentMimeType(file multipart.File) (string, error) {
+	mime, err := mimetype.DetectReader(file)
+	if err != nil {
+		return "", err
 	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	if mime == nil || mime.String() == "application/octet-stream" {
+		return "", ErrFileTypeNotAllowed
+	}
+	return mime.String(), nil
 }
 
 // extensionFromMimeType returns file extension based on MIME type.
@@ -416,6 +399,15 @@ func extensionFromMimeType(mimeType string) string {
 		return ".tiff"
 	default:
 		return ".png"
+	}
+}
+
+func safeImageSortColumn(sortBy string) string {
+	switch sortBy {
+	case "created_at", "size", "filename", "original_name", "mime_type":
+		return sortBy
+	default:
+		return "created_at"
 	}
 }
 
