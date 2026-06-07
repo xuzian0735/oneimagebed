@@ -172,7 +172,11 @@ func isTrustedImageProxyURL(rawURL string) bool {
 	switch {
 	case host == "1drv.ms":
 		return true
+	case host == "my.microsoftpersonalcontent.com":
+		return true
 	case strings.HasSuffix(host, ".1drv.com"):
+		return true
+	case strings.HasSuffix(host, ".microsoftpersonalcontent.com"):
 		return true
 	case strings.HasSuffix(host, ".sharepoint.com"):
 		return true
